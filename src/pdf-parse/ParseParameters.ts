@@ -43,6 +43,13 @@ export interface ParseParameters {
 	parseHyperlinks?: boolean;
 
 	/**
+	 * Append visible, nonempty AcroForm text-field values to each page's text.
+	 * Named fields are formatted as `name: value`. Password fields are excluded.
+	 * Default: `false`.
+	 */
+	includeFormFields?: boolean;
+
+	/**
 	 * Enforce logical line breaks by inserting a newline when the vertical distance
 	 * between text items exceeds `lineThreshold`.
 	 * Useful to preserve paragraph/line structure when text items are emitted as separate segments.
