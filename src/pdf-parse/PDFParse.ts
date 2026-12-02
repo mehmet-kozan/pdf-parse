@@ -10,7 +10,7 @@ import { InfoResult, type PageData } from './info/index.js';
 import { type LoadParameters, VerbosityLevel } from './LoadParameters.js';
 import { type ParseParameters, setDefaultParseParameters } from './ParseParameters.js';
 import { ScreenshotResult } from './ScreenshotResult.js';
-import { type HyperlinkPosition, TextResult } from './TextResult.js';
+import { type FormTextField, type HyperlinkPosition, TextResult } from './TextResult.js';
 import { setVerbosityLevel } from './Utils.js';
 
 // biome-ignore lint/suspicious/noExplicitAny: pdfjs
@@ -208,7 +208,7 @@ export class PDFParse {
 	}
 
 	/**
-	 * Extract plain text for each requested page, optionally enriching hyperlinks and enforcing line or cell separators.
+	 * Extract plain text for each requested page, optionally including form values, hyperlinks, and line or cell separators.
 	 * @param params - Parse options controlling pagination, link handling, and line/cell thresholds.
 	 * @returns A `TextResult` containing page-wise text and a concatenated document string.
 	 */
@@ -219,11 +219,15 @@ export class PDFParse {
 		for (let i: number = 1; i <= result.total; i++) {
 			if (this.shouldParse(i, result.total, params)) {
 				const page = await doc.getPage(i);
-				const text = await this.getPageText(page, params);
-				result.pages.push({
-					text: text,
-					num: i,
-				});
+				let text = await this.getPageText(page, params);
+				const formFields = params.includeFormFields ? await this.getFormFields(page) : [];
+				if (params.includeFormFields === true && formFields.length) {
+					const fieldText = formFields.map(({ name, value }) => (name ? `${name}: ${value}` : value)).join('\n');
+					text = [text.trimEnd(), fieldText].filter(Boolean).join('\n\n');
+				}
+				result.pages.push(
+					params.includeFormFields === 'separate' ? { text, num: i, formFields } : { text, num: i },
+				);
 				page.cleanup();
 			}
 		}
@@ -239,6 +243,48 @@ export class PDFParse {
 		}
 
 		return result;
+	}
+
+	private async getFormFields(page: PDFPageProxy): Promise<FormTextField[]> {
+		const annotations = (await page.getAnnotations({ intent: 'display' })) as Array<{
+			subtype?: string;
+			fieldType?: string;
+			fieldName?: string;
+			fieldValue?: unknown;
+			rect?: [number, number, number, number];
+			hidden?: boolean;
+			password?: boolean;
+		}>;
+		const [viewLeft, viewBottom, viewRight, viewTop] = page.view;
+		const fields = new Map<string, FormTextField>();
+		for (const annotation of annotations) {
+			if (
+				annotation.subtype !== 'Widget' ||
+				annotation.fieldType !== 'Tx' ||
+				annotation.hidden ||
+				annotation.password ||
+				!annotation.rect ||
+				typeof annotation.fieldValue !== 'string'
+			) {
+				continue;
+			}
+
+			// Display annotations can include widgets outside the page crop.
+			const [left, bottom, right, top] = annotation.rect;
+			if (
+				!(
+					Math.max(left, viewLeft) < Math.min(right, viewRight) && Math.max(bottom, viewBottom) < Math.min(top, viewTop)
+				)
+			) {
+				continue;
+			}
+
+			const value = annotation.fieldValue.trim();
+			if (!value) continue;
+			const name = annotation.fieldName?.trim() ?? '';
+			fields.set(JSON.stringify([name, value]), { name, value });
+		}
+		return [...fields.values()];
 	}
 
 	protected async load(): Promise<PDFDocumentProxy> {
