@@ -10,7 +10,7 @@ import { InfoResult, type PageData } from './info/index.js';
 import { type LoadParameters, VerbosityLevel } from './LoadParameters.js';
 import { type ParseParameters, setDefaultParseParameters } from './ParseParameters.js';
 import { ScreenshotResult } from './ScreenshotResult.js';
-import { type HyperlinkPosition, TextResult } from './TextResult.js';
+import { type FormTextField, type HyperlinkPosition, TextResult } from './TextResult.js';
 import { setVerbosityLevel } from './Utils.js';
 
 // biome-ignore lint/suspicious/noExplicitAny: pdfjs
@@ -220,14 +220,14 @@ export class PDFParse {
 			if (this.shouldParse(i, result.total, params)) {
 				const page = await doc.getPage(i);
 				let text = await this.getPageText(page, params);
-				if (params.includeFormFields) {
-					const fields = await this.getFormFieldText(page);
-					if (fields) text = [text.trimEnd(), fields].filter(Boolean).join('\n\n');
+				const formFields = params.includeFormFields ? await this.getFormFields(page) : [];
+				if (params.includeFormFields === true && formFields.length) {
+					const fieldText = formFields.map(({ name, value }) => (name ? `${name}: ${value}` : value)).join('\n');
+					text = [text.trimEnd(), fieldText].filter(Boolean).join('\n\n');
 				}
-				result.pages.push({
-					text: text,
-					num: i,
-				});
+				result.pages.push(
+					params.includeFormFields === 'separate' ? { text, num: i, formFields } : { text, num: i },
+				);
 				page.cleanup();
 			}
 		}
@@ -245,7 +245,7 @@ export class PDFParse {
 		return result;
 	}
 
-	private async getFormFieldText(page: PDFPageProxy): Promise<string> {
+	private async getFormFields(page: PDFPageProxy): Promise<FormTextField[]> {
 		const annotations = (await page.getAnnotations({ intent: 'display' })) as Array<{
 			subtype?: string;
 			fieldType?: string;
@@ -256,7 +256,7 @@ export class PDFParse {
 			password?: boolean;
 		}>;
 		const [viewLeft, viewBottom, viewRight, viewTop] = page.view;
-		const fields = new Set<string>();
+		const fields = new Map<string, FormTextField>();
 		for (const annotation of annotations) {
 			if (
 				annotation.subtype !== 'Widget' ||
@@ -281,10 +281,10 @@ export class PDFParse {
 
 			const value = annotation.fieldValue.trim();
 			if (!value) continue;
-			const name = annotation.fieldName?.trim();
-			fields.add(name ? `${name}: ${value}` : value);
+			const name = annotation.fieldName?.trim() ?? '';
+			fields.set(JSON.stringify([name, value]), { name, value });
 		}
-		return [...fields].join('\n');
+		return [...fields.values()];
 	}
 
 	protected async load(): Promise<PDFDocumentProxy> {

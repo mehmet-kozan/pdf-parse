@@ -9,6 +9,12 @@ export type HyperlinkPosition = {
 	used: boolean;
 };
 
+/** @public */
+export interface FormTextField {
+	name: string;
+	value: string;
+}
+
 /**
  * @public
  * PageTextResult
@@ -16,6 +22,8 @@ export type HyperlinkPosition = {
 export interface PageTextResult {
 	num: number;
 	text: string;
+	/** Present when `includeFormFields` is `'separate'`. */
+	formFields?: FormTextField[];
 }
 
 /**

@@ -44,10 +44,11 @@ export interface ParseParameters {
 
 	/**
 	 * Append visible, nonempty AcroForm text-field values to each page's text.
-	 * Named fields are formatted as `name: value`. Password fields are excluded.
+	 * Use `true` to append fields as `name: value`, or `'separate'` to return fields in
+	 * each page's `formFields` without changing its text. Password fields are excluded.
 	 * Default: `false`.
 	 */
-	includeFormFields?: boolean;
+	includeFormFields?: boolean | 'separate';
 
 	/**
 	 * Enforce logical line breaks by inserting a newline when the vertical distance
