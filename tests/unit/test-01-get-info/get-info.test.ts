@@ -32,6 +32,7 @@ describe('get-info test', () => {
 		expect(result.pages.length).toEqual(1);
 
 		const pageData: PageData = result.pages[0];
+		expect(pageData.pageLabel).toBeUndefined();
 
 		expect(pageData).toMatchObject({
 			pageNumber: 1,

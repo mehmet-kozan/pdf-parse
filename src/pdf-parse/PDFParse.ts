@@ -143,7 +143,7 @@ export class PDFParse {
 					const page = await doc.getPage(i);
 
 					const pageLinkResult = await this.getPageLinks(page);
-					pageLinkResult.pageLabel = pageLabels?.[page.pageNumber];
+					pageLinkResult.pageLabel = pageLabels?.[page.pageNumber - 1];
 					result.pages.push(pageLinkResult);
 					page.cleanup();
 				}
